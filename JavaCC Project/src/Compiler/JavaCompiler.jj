@@ -1,0 +1,590 @@
+options {
+  STATIC = false;
+               
+                 
+                           
+}
+
+PARSER_BEGIN(JavaCompiler){
+import java.util.*;
+import java.io.*;
+
+public class JavaCompiler
+  protected JJTJavaCompilerState jjtree = new JJTJavaCompilerState();
+
+    
+    static class Symbol {
+        String type;
+        boolean used = false;
+        Symbol(String t) { type = t; }
+    }
+
+   
+    static Stack<Map<String, Symbol>> scopes = new Stack<Map<String, Symbol>>();
+    
+    static List<Map<String, Symbol>> allScopes = new ArrayList<Map<String, Symbol>>();
+    static List<String> semanticErrors = new ArrayList<String>();
+
+    static void enterScope() {
+        Map<String, Symbol> scope = new LinkedHashMap<String, Symbol>();
+        scopes.push(scope);
+        allScopes.add(scope);
+    }
+
+    static void exitScope() {
+        if (scopes.isEmpty()) return;
+        Map<String, Symbol> scope = scopes.pop();
+        for (String name : scope.keySet()) {
+            if (!scope.get(name).used) {
+                System.out.println(" Warning: variable '" + name + "' declared but never used (in its scope).");
+            }
+        }
+    }
+
+    static void declare(String name, String type, Token t) {
+        if (scopes.isEmpty()) enterScope();
+        Map<String, Symbol> scope = scopes.peek();
+        if (scope.containsKey(name)) {
+            semanticErrors.add("Line " + t.beginLine + ": Variable '" + name + "' already declared in this scope.");
+        } else {
+            scope.put(name, new Symbol(type));
+        }
+    }
+
+    static Symbol resolve(String name, Token t) {
+        for (int i = scopes.size() - 1; i >= 0; i--) {
+            Map<String, Symbol> sc = scopes.get(i);
+            if (sc.containsKey(name)) {
+                sc.get(name).used = true;
+                return sc.get(name);
+            }
+        }
+        semanticErrors.add("Line " + t.beginLine + ": Variable '" + name + "' used before declaration.");
+        return null;
+    }
+
+    static void typeCheck(String left, String right, Token t) {
+        if (left == null || right == null) return;
+        if (!left.equals(right)) {
+            semanticErrors.add("Line " + t.beginLine + ": Type mismatch (expected " + left + ", found " + right + ").");
+        }
+    }
+
+    static void printSymbolTable() {
+        System.out.println("\n=== Symbol Table (by scope) ===");
+        for (int i = 0; i < allScopes.size(); i++) {
+            Map<String, Symbol> sc = allScopes.get(i);
+            System.out.println("Scope level " + i + ":");
+            System.out.printf("  %-15s %-10s %-6s\n", "Name", "Type", "Used");
+            for (Map.Entry<String, Symbol> e : sc.entrySet()) {
+                System.out.printf("  %-15s %-10s %-6s\n", e.getKey(), e.getValue().type, e.getValue().used ? "yes" : "no");
+            }
+            System.out.println();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length == 0) {
+            System.out.println("Usage: java JavaCompiler <input-file>");
+            return;
+        }
+        File f = new File(args[0]);
+        if (!f.exists()) {
+            System.err.println("Error: input file not found: " + args[0]);
+            return;
+        }
+        JavaCompiler parser = new JavaCompiler(new FileInputStream(args[0]));
+        enterScope();
+        try {
+            SimpleNode root = parser.Program();
+            exitScope(); 
+
+            if (!semanticErrors.isEmpty()) {
+                System.out.println("\n--- Semantic Errors ---");
+                for (String e : semanticErrors) System.out.println(e);
+            } else {
+                System.out.println("\n\u2705 Syntax & Semantic Analysis Successful!");
+                System.out.println("\n--- AST ---");
+                root.dump("  ");
+                
+                printSymbolTable();
+            }
+        } catch (ParseException pe) {
+            Token t = pe.currentToken;
+            System.err.println("\n--- Syntax Error ---");
+            System.err.println("At line " + t.beginLine + ", column " + t.beginColumn);
+            System.err.println(pe.getMessage());
+        } catch (TokenMgrError tme) {
+            System.err.println("\n--- Lexical Error ---");
+            System.err.println(tme.getMessage());
+        } catch (Exception e) {
+            System.err.println("\n--- Unexpected Error ---");
+            e.printStackTrace();
+        }
+    }
+}
+PARSER_END(JavaCompiler)
+
+SKIP : {
+    " " | "\t" | "\n" | "\r"
+  | <"//" (~["\n","\r"])* >
+  | <"/*" (~["*"])* "*" (~["/"] (~["*"])* "*")* "/">
+}
+
+TOKEN : {
+    // Numeric literals
+    < FLOAT_LITERAL: (["0"-"9"])+ "." (["0"-"9"])+ >
+  | < INTEGER_LITERAL: (["0"-"9"])+ >
+  | < BOOLEAN_TRUE: "true" >
+  | < BOOLEAN_FALSE: "false" >
+}
+
+TOKEN : {
+    // Data types
+    < INT: "int" >
+  | < BOOLEAN: "boolean" >
+  | < DOUBLE: "double" >
+  | < FLOAT: "float" >
+  | < LONG: "long" >
+  | < SHORT: "short" >
+  | < BYTE: "byte" >
+  | < CHAR: "char" >
+  | < STRING: "String" >
+
+  // Control keywords
+  | < IF: "if" >
+  | < ELSE: "else" >
+  | < WHILE: "while" >
+  | < FOR: "for" >
+  | < RETURN: "return" >
+  | < VOID: "void" >
+  | < CLASS: "class" >
+  
+  // Access modifiers
+  | < PUBLIC: "public" >
+  | < PRIVATE: "private" >
+  | < PROTECTED: "protected" >
+}
+
+TOKEN : {
+    // Operators
+    < AND: "&&" > | < OR: "||" > | < NOT: "!" >
+  | < EQ: "==" > | < LT: "<" > | < GT: ">" >
+  | < ASSIGN: "=" > | < PLUS: "+" > | < MINUS: "-" >
+  | < MUL: "*" > | < DIV: "/" >
+  | < INCR: "++" > | < DECR: "--" >
+}
+
+TOKEN : {
+    // Punctuations
+    < SEMI: ";" > | < LPAREN: "(" > | < RPAREN: ")" >
+  | < LBRACE: "{" > | < RBRACE: "}" >
+  | < COMMA: "," > | < DOT: ".">
+}
+
+TOKEN : {
+    // System.out.print / println
+    < SYSTEM: "System" >
+  | < OUT: "out" >
+  | < PRINTLN: "println" >
+  | < PRINT: "print" >
+}
+
+TOKEN : {
+    
+    < IDENTIFIER: (["a"-"z","A"-"Z"])(["a"-"z","A"-"Z","0"-"9"])* >
+}
+
+
+
+SimpleNode Program() :
+{
+  ASTProgram jjtn000 = new ASTProgram(JJTPROGRAM);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+}
+{
+    try {
+        ( Statement() )* <EOF>
+        {
+            jjtree.closeNodeScope(jjtn000, true);
+            jjtc000 = false;
+        }
+        { return jjtn000; }
+    } catch (Throwable jjte000) {
+        if (jjtc000) {
+            jjtree.clearNodeScope(jjtn000);
+            jjtc000 = false;
+        } else {
+            jjtree.popNode();
+        }
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+
+
+void Statement() :
+{}
+{
+      VarDecl()
+    | IncStmt()
+    | Assign()
+    | IfStmt()
+    | WhileStmt()
+    | ForStmt()
+    | ReturnStmt()
+    | PrintStmt()
+    | Block()
+    | ClassDecl()
+    | MethodDecl()
+    | AccessModifier()
+}
+
+void AccessModifier() :
+{}
+{
+    <PUBLIC> | <PRIVATE> | <PROTECTED>
+}
+
+void ClassDecl() :
+{}
+{
+    <CLASS> <IDENTIFIER> <LBRACE>
+        ( VarDecl() | MethodDecl() )*
+    <RBRACE>
+}
+
+void MethodDecl() :
+{}
+{
+    Type() <IDENTIFIER> <LPAREN> [ ParamList() ] <RPAREN> Block()
+}
+
+void Block() :
+{
+  ASTBlock jjtn000 = new ASTBlock(JJTBLOCK);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+}
+{
+    try {
+        <LBRACE> { enterScope(); }
+        ( Statement() )*
+        <RBRACE>
+        { jjtree.closeNodeScope(jjtn000, true); jjtc000 = false; }
+        { exitScope(); }
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+
+
+void VarDecl() :
+{
+  ASTVarDecl jjtn000 = new ASTVarDecl(JJTVARDECL);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+
+  Token id;
+  String type;
+  String exprType;
+}
+{
+    try {
+        (
+            <INT>     { type = "int"; }
+          | <BOOLEAN> { type = "boolean"; }
+          | <DOUBLE>  { type = "double"; }
+          | <FLOAT>   { type = "float"; }
+          | <LONG>    { type = "long"; }
+          | <SHORT>   { type = "short"; }
+          | <BYTE>    { type = "byte"; }
+          | <CHAR>    { type = "char"; }
+          | <STRING>  { type = "String"; }
+        )
+
+        id = <IDENTIFIER>
+
+        [
+          <ASSIGN>
+          exprType = Expr()
+          {
+            if (!type.equals(exprType)) {
+                semanticErrors.add(
+                    "Line " + id.beginLine + ": Type mismatch. Cannot assign " + exprType + " to " + type
+                );
+            }
+          }
+        ]
+
+        <SEMI>
+        {
+            declare(id.image, type, id);
+            jjtree.closeNodeScope(jjtn000, true);
+            jjtc000 = false;
+        }
+
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void VarDeclNoSemi() :
+{ Token id; String type; String exprType; }
+{
+    ( <INT> { type="int"; }
+    |  <BOOLEAN> { type="boolean"; }
+    |  <DOUBLE> { type="double"; }
+    |  <FLOAT> { type="float"; }
+    |  <LONG> { type="long"; }
+    |  <SHORT> { type="short"; } )
+    id=<IDENTIFIER>
+    [ <ASSIGN> exprType=Expr() ]
+    { declare(id.image, type, id); }
+}
+
+void IncStmt() :
+{}
+{
+    <IDENTIFIER> (<INCR> | <DECR>) <SEMI>
+}
+
+void Assign() :
+{
+  ASTAssign jjtn000 = new ASTAssign(JJTASSIGN);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+  Token id; String exprType; Symbol s;
+}
+{
+    try {
+        id=<IDENTIFIER> { s = resolve(id.image, id); }
+        <ASSIGN> exprType = Expr() <SEMI>
+        {
+            jjtree.closeNodeScope(jjtn000, true);
+            jjtc000 = false;
+        }
+        { if (s != null) typeCheck(s.type, exprType, id); }
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void AssignNoSemi() :
+{ Token id; String exprType; Symbol s; }
+{
+    id=<IDENTIFIER> { s = resolve(id.image, id); }
+    <ASSIGN> exprType = Expr()
+    { if (s != null) typeCheck(s.type, exprType, id); }
+}
+
+
+
+
+void IfStmt() :
+{
+  ASTIf jjtn000 = new ASTIf(JJTIF);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+  String condType;
+}
+{
+    try {
+        <IF> <LPAREN> condType = Expr() <RPAREN>
+        {
+            if (!condType.equals("boolean")) {
+                semanticErrors.add("If condition must be boolean");
+            }
+        }
+        Statement()
+        [ <ELSE> Statement() ]
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void WhileStmt() :
+{
+  ASTWhile jjtn000 = new ASTWhile(JJTWHILE);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+  String condType;
+}
+{
+    try {
+        <WHILE> <LPAREN> condType = Expr() <RPAREN> Statement()
+        {
+            if (!condType.equals("boolean")) {
+                semanticErrors.add("While condition must be boolean");
+            }
+        }
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void ForStmt() :
+{
+  ASTFor jjtn000 = new ASTFor(JJTFOR);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+}
+{
+    try {
+        <FOR> <LPAREN>
+            ( VarDecl() | Assign() | <SEMI> )
+            [ Expr() ] <SEMI>
+            ( AssignNoSemi() | <SEMI> )
+        <RPAREN>
+        Statement()
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void ReturnStmt() :
+{
+  ASTReturn jjtn000 = new ASTReturn(JJTRETURN);
+  boolean jjtc000 = true;
+  jjtree.openNodeScope(jjtn000);
+  String t;
+}
+{
+    try {
+        <RETURN> t = Expr() <SEMI>
+        {
+            jjtree.closeNodeScope(jjtn000, true);
+            jjtc000 = false;
+        }
+    } catch (Throwable jjte000) {
+        if (jjtc000) jjtree.clearNodeScope(jjtn000);
+        else jjtree.popNode();
+        if (jjte000 instanceof RuntimeException) throw (RuntimeException)jjte000;
+        if (jjte000 instanceof ParseException) throw (ParseException)jjte000;
+        throw (Error)jjte000;
+    } finally {
+        if (jjtc000) jjtree.closeNodeScope(jjtn000, true);
+    }
+}
+
+void PrintStmt() :
+{
+  Token t;
+}
+{
+    <SYSTEM> <DOT> <OUT> <DOT> (<PRINTLN> | <PRINT>) <LPAREN> Expr() <RPAREN> <SEMI>
+    { /* مجرد تسجيل أو semantic check */ }
+}
+
+String Expr() :
+{
+  Token t;
+  Symbol s;
+}
+{
+      t=<INTEGER_LITERAL> { return "int"; }
+  |   t=<FLOAT_LITERAL>   { return "float"; }
+  |   t=<BOOLEAN_TRUE>    { return "boolean"; }
+  |   t=<BOOLEAN_FALSE>   { return "boolean"; }
+  |   t=<STRING_LITERAL>  { return "String"; }
+  |   t=<CHAR_LITERAL>    { return "char"; }
+  |   t=<IDENTIFIER> {
+        s = resolve(t.image, t);
+        return (s == null ? "error" : s.type);
+    }
+  |   <LPAREN> Expr() <RPAREN> { return "int"; }
+  |   <NOT> Factor() { return "boolean"; }
+}
+
+String RelExpr() :
+{ String t1, t2; }
+{
+    t1 = AddExpr()
+    (
+        ( <LT> | <GT> | <EQ> ) t2 = AddExpr()
+        { t1 = "boolean"; }
+    )?
+    { return t1; }
+}
+
+String AddExpr() :
+{ String t1, t2; }
+{
+    t1 = Term()
+    (
+        ( <PLUS> | <MINUS> ) t2 = Term()
+        { t1 = t1.equals("double") || t2.equals("double") ? "double" : "int"; }
+    )*
+    { return t1; }
+}
+
+String Term() :
+{ String t1, t2; Token op; }
+{
+    t1 = Factor()
+    ( op = (<MUL> | <DIV>) t2 = Factor()
+        { t1 = t1.equals("double") || t2.equals("double") ? "double" : "int"; }
+    )*
+    { return t1; }
+}
+
+String Factor() :
+{
+  Token t; Symbol s;
+}
+{
+      t=<INTEGER_LITERAL> { return "int"; }
+  |   t=<FLOAT_LITERAL> { return "double"; }
+  |   t=<BOOLEAN_TRUE>  { return "boolean"; }
+  |   t=<BOOLEAN_FALSE> { return "boolean"; }
+  |   t=<STRING_LITERAL> { return "String"; }
+  |   t=<CHAR_LITERAL>   { return "char"; }
+  |   t=<IDENTIFIER> {
+        s = resolve(t.image, t);
+        return (s == null ? "error" : s.type);
+    }
+  |   <LPAREN> Expr() <RPAREN> { return "int"; }
+  |   <NOT> Factor() { return "boolean"; }
+}

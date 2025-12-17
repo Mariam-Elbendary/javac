@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project-private xmlns="http://www.netbeans.org/ns/project-private/1">
+    <editor-bookmarks xmlns="http://www.netbeans.org/ns/editor-bookmarks/2" lastBookmarkId="0"/>
+    <open-files xmlns="http://www.netbeans.org/ns/projectui-open-files/2">
+        <group>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/TokenMgrError.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/JavaCompiler.jjt</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/JavaCompiler.jj</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTAssign.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTBlock.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTBoolNode.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTFor.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTIf.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/JJTJavaCompilerState.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/SimpleNode.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/input.txt</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/Token.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/PrintTokens.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/EnhancedParser.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/Node.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/SimpleCharStream.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ASTNumNode.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/ParseException.java</file>
+            <file>file:/C:/Users/erken/Downloads/JavaCC%20Project/src/Compiler/JavaCompiler.java</file>
+        </group>
+    </open-files>
+</project-private>

@@ -1,0 +1,254 @@
+options {
+  STATIC = false;
+  MULTI = true;
+  VISITOR = true;
+  NODE_DEFAULT_VOID = true;
+}
+
+PARSER_BEGIN(JavaCompiler)
+import java.util.*;
+import java.io.*;
+
+public class JavaCompiler {
+   
+    static class Symbol {
+        String type;
+        boolean used = false;
+        Symbol(String t) { type = t; }
+    }
+
+    static Stack<Map<String, Symbol>> scopes = new Stack<Map<String, Symbol>>();
+    static List<Map<String, Symbol>> allScopes = new ArrayList<Map<String, Symbol>>();
+    static List<String> semanticErrors = new ArrayList<String>();
+
+    static void enterScope() {
+        Map<String, Symbol> scope = new LinkedHashMap<String, Symbol>();
+        scopes.push(scope);
+        allScopes.add(scope);
+    }
+
+    static void exitScope() {
+        if (scopes.isEmpty()) return;
+        Map<String, Symbol> scope = scopes.pop();
+        for (String name : scope.keySet()) {
+            if (!scope.get(name).used) {
+                System.out.println(" Warning: variable '" + name + "' declared but never used (in its scope).");
+            }
+        }
+    }
+
+    static void declare(String name, String type, Token t) {
+        if (scopes.isEmpty()) enterScope();
+        Map<String, Symbol> scope = scopes.peek();
+        if (scope.containsKey(name)) {
+            semanticErrors.add("Line " + t.beginLine + ": Variable '" + name + "' already declared in this scope.");
+        } else {
+            scope.put(name, new Symbol(type));
+        }
+    }
+
+    static Symbol resolve(String name, Token t) {
+        for (int i = scopes.size() - 1; i >= 0; i--) {
+            Map<String, Symbol> sc = scopes.get(i);
+            if (sc.containsKey(name)) {
+                sc.get(name).used = true;
+                return sc.get(name);
+            }
+        }
+        semanticErrors.add("Line " + t.beginLine + ": Variable '" + name + "' used before declaration.");
+        return null;
+    }
+
+    static void typeCheck(String left, String right, Token t) {
+        if (left == null || right == null) return;
+        if (!left.equals(right)) {
+            semanticErrors.add("Line " + t.beginLine + ": Type mismatch (expected " + left + ", found " + right + ").");
+        }
+    }
+
+    static void printSymbolTable() {
+        System.out.println("\n=== Symbol Table (by scope) ===");
+        for (int i = 0; i < allScopes.size(); i++) {
+            Map<String, Symbol> sc = allScopes.get(i);
+            System.out.println("Scope level " + i + ":");
+            System.out.printf("  %-15s %-10s %-6s\n", "Name", "Type", "Used");
+            for (Map.Entry<String, Symbol> e : sc.entrySet()) {
+                System.out.printf("  %-15s %-10s %-6s\n", e.getKey(), e.getValue().type, e.getValue().used ? "yes" : "no");
+            }
+            System.out.println();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length == 0) {
+            System.out.println("Usage: java JavaCompiler <input-file>");
+            return;
+        }
+        File f = new File(args[0]);
+        if (!f.exists()) {
+            System.err.println("Error: input file not found: " + args[0]);
+            return;
+        }
+        JavaCompiler parser = new JavaCompiler(new FileInputStream(args[0]));
+        enterScope(); 
+        try {
+            SimpleNode root = parser.Program();
+            exitScope(); 
+
+            if (!semanticErrors.isEmpty()) {
+                System.out.println("\n--- Semantic Errors ---");
+                for (String e : semanticErrors) System.out.println(e);
+            } else {
+                System.out.println("\n Syntax & Semantic Analysis Successful!");
+                System.out.println("\n--- AST ---");
+                root.dump("  ");
+                printSymbolTable();
+            }
+        } catch (ParseException pe) {
+            Token t = pe.currentToken;
+            System.err.println("\n--- Syntax Error ---");
+            System.err.println("At line " + t.beginLine + ", column " + t.beginColumn);
+            System.err.println(pe.getMessage());
+        } catch (TokenMgrError tme) {
+            System.err.println("\n--- Lexical Error ---");
+            System.err.println(tme.getMessage());
+        } catch (Exception e) {
+            System.err.println("\n--- Unexpected Error ---");
+            e.printStackTrace();
+        }
+    }
+}
+PARSER_END(JavaCompiler)
+
+
+SKIP : {
+    " " | "\t" | "\n" | "\r"
+  | <"//" (~["\n","\r"])* >
+  | <"/*" (~["*"])* "*" (~["/"] (~["*"])* "*")* "/">
+}
+
+TOKEN : {
+    < FLOAT_LITERAL: (["0"-"9"])+ "." (["0"-"9"])+ >
+  | < INTEGER_LITERAL: (["0"-"9"])+ >
+  | < BOOLEAN_TRUE: "true" >
+  | < BOOLEAN_FALSE: "false" >
+  | < STRING_LITERAL: "\"" (~["\""])* "\"" >
+  | < CHAR_LITERAL: "'" (~["'"])* "'" >
+}
+
+TOKEN : {
+    < INT: "int" >
+  | < BOOLEAN: "boolean" >
+  | < DOUBLE: "double" >
+  | < FLOAT: "float" >
+  | < LONG: "long" >
+  | < SHORT: "short" >
+  | < IF: "if" >
+  | < ELSE: "else" >
+  | < WHILE: "while" >
+  | < FOR: "for" >
+  | < RETURN: "return" >
+}
+
+TOKEN : {
+    < AND: "&&" > | < OR: "||" > | < NOT: "!" >
+  | < EQ: "==" > | < LT: "<" > | < GT: ">" >
+  | < ASSIGN: "=" > | < PLUS: "+" > | < MINUS: "-" >
+  | < MUL: "*" > | < DIV: "/" >
+  | < SEMI: ";" > | < LPAREN: "(" > | < RPAREN: ")" >
+  | < LBRACE: "{" > | < RBRACE: "}" >
+}
+
+TOKEN : {
+    < IDENTIFIER: (["a"-"z","A"-"Z"])(["a"-"z","A"-"Z","0"-"9"])* >
+}
+
+SimpleNode Program() #Program :
+{}
+{
+    ( Statement() )* <EOF> { return jjtThis; }
+}
+
+void Statement() :
+{}
+{
+      VarDecl()
+    | Assign()
+    | IfStmt()
+    | WhileStmt()
+    | ForStmt()
+    | ReturnStmt()
+    | Block()
+}
+
+void Block() #Block :
+{}
+{
+    <LBRACE> { enterScope(); }
+    ( Statement() )*
+    <RBRACE> { exitScope(); }
+}
+
+void VarDecl() #VarDecl :
+{ Token id; String type; String exprType; }
+{
+    ( <INT> { type="int"; }
+    |  <BOOLEAN> { type="boolean"; }
+    |  <DOUBLE> { type="double"; }
+    |  <FLOAT> { type="float"; }
+    |  <LONG> { type="long"; }
+    |  <SHORT> { type="short"; } )
+    id=<IDENTIFIER>
+    [ <ASSIGN> exprType=Expr() ]
+    <SEMI>
+    { declare(id.image, type, id); }
+}
+
+void VarDeclNoSemi() :
+{ Token id; String type; String exprType; }
+{
+    ( <INT> { type="int"; }
+    |  <BOOLEAN> { type="boolean"; }
+    |  <DOUBLE> { type="double"; }
+    |  <FLOAT> { type="float"; }
+    |  <LONG> { type="long"; }
+    |  <SHORT> { type="short"; } )
+    id=<IDENTIFIER>
+    [ <ASSIGN> exprType=Expr() ]
+    { declare(id.image, type, id); }
+}
+
+void Assign() #Assign :
+{ Token id; String exprType; Symbol s; }
+{
+    id=<IDENTIFIER> { s = resolve(id.image, id); }
+    <ASSIGN> exprType = Expr() <SEMI>
+    { if (s != null) typeCheck(s.type, exprType, id); }
+}
+
+void AssignNoSemi() :
+{ Token id; String exprType; Symbol s; }
+{
+    id=<IDENTIFIER> { s = resolve(id.image, id); }
+    <ASSIGN> exprType = Expr()
+    { if (s != null) typeCheck(s.type, exprType, id); }
+}
+
+void IfStmt() #If :
+{}
+{
+    <IF> <LPAREN> Expr() <RPAREN> Statement() [ <ELSE> Statement() ]
+}
+
+void WhileStmt() #While :
+{}
+{
+    <WHILE> <LPAREN> Expr() <RPAREN> Statement()
+}
+
+void ForStmt() #For :
+{}
+{
+    <FOR> <LPAREN>
+        ( VarDecl() | Assign() | <SEMI> )
+        [ Expr

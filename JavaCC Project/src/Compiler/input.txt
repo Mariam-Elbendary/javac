@@ -1,0 +1,92 @@
+// ============================
+// VARIABLE DECLARATIONS
+// ============================
+int a;
+double d;
+float f;
+long l;
+short s;
+byte b;
+char c;
+boolean flag;
+String name;
+
+a = 10;
+d = 5.5;
+f = 2.3;
+l = 1000;
+s = 5;
+b = 1;
+c = 'X';
+flag = true;
+name = "Heather";
+
+// ============================
+// IF STATEMENT
+// ============================
+if (a > 5) {
+    a = a + 1;
+} else {
+    a = a - 1;
+}
+
+// ============================
+// WHILE LOOP
+// ============================
+while (a < 15) {
+    a = a + 1;
+}
+
+// ============================
+// FOR LOOP
+// ============================
+for (int i = 0; i < 3; i = i + 1) {
+    int x;
+    x = i;
+}
+
+// ============================
+// METHOD DECLARATION
+// ============================
+public void greet(String msg) {
+    System.out.println(msg);
+}
+
+private int sum(int x, int y) {
+    int result;
+    result = x + y;
+    return result;
+}
+
+// ============================
+// CLASS DECLARATION
+// ============================
+class Student {
+    private String name;
+    protected int age;
+    public boolean enrolled;
+
+    public void init(String n, int a) {
+        name = n;
+        age = a;
+        enrolled = true;
+    }
+
+    public void display() {
+        System.out.println(name);
+        System.out.println(age);
+        System.out.println(enrolled);
+    }
+}
+
+// ============================
+// PRINT STATEMENTS
+// ============================
+System.out.print(a);
+System.out.println(name);
+
+// ============================
+// INCREMENT / DECREMENT
+// ============================
+a++;
+b--;
